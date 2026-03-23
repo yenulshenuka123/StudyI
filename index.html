@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StudyI (SI) — Study Smarter, Not Harder</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Plus Jakarta Sans',sans-serif;background:#07070f;color:#e2e8f0;height:100vh;overflow:hidden}
+::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:#1c1c38;border-radius:3px}
+input,textarea,select,button{font-family:'Plus Jakarta Sans',sans-serif}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script>
+const {useState,useEffect,useRef}=React;
+
+const C={
+  bg:'#07070f',panel:'#0d0d1e',card:'#13132a',border:'#1c1c38',
+  accent:'#6366f1',accentG:'rgba(99,102,241,0.15)',accentL:'#818cf8',
+  cyan:'#06b6d4',green:'#10b981',amber:'#f59e0b',red:'#f43f5e',
+  text:'#e2e8f0',muted:'#475569',soft:'#94a3b8'
+};
+
+// CHANGE THIS TO YOUR VERCEL URL AFTER DEPLOYING
+const API_URL = '/api/chat';
+
+const NAV=[
+  {id:'dashboard',icon:'🏠',label:'Dashboard'},
+  {id:'tutor',icon:'🤖',label:'AI Tutor'},
+  {id:'notes',icon:'📝',label:'Notes'},
+  {id:'flashcards',icon:'🃏',label:'Flashcards'},
+  {id:'quizzes',icon:'❓',label:'Quizzes'},
+  {id:'pdf',icon:'📄',label:'PDF Summariser'},
+  {id:'timer',icon:'⏱️',label:'Study Timer'},
+  {id:'groups',icon:'👥',label:'Groups'},
+  {id:'countdown',icon:'📅',label:'Exam Countdown'},
+  {id:'progress',icon:'📊',label:'Progress'},
+];
+
+const SUBJECTS=['Mathematics','Physics','Chemistry','Biology','English','History','Geography','Economics','Computer Science','Other'];
+
+const NICKNAMES=['The Brain','The Genius','The Professor','The Mastermind','The Scholar','The Encyclopaedia','The Sage','The Wizard','The Oracle','Top of the Class','The Easy Guy','The Last Minute Legend','The Pro Procrastinator','The Napper','The Cram King','The Tab Hoarder','The Class Clown','The Distractor','The Meme Lord','The Chaos Agent','The Grinder','The Night Owl','The Flashcard Fanatic','The Revision Machine','The Study Streak King','The All Nighter','The Deadline Destroyer','The Group Dad','The Motivator','The Explainer','The Resource Hunter','The Vibe Checker'];
+
+async function callAI(messages, system, fileData, fileType) {
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages, system, includeFile: !!fileData, fileData, fileType })
+  });
+  const d = await res.json();
+  if (d.error) throw new Error(d.error);
+  return d.text;
+}
+
+function Btn({children, onClick, color, style={}, disabled=false}) {
+  return React.createElement('button', {
+    onClick, disabled,
+    style: {
+      background: disabled ? C.muted : (color || C.accent),
+      color: '#fff', border: 'none', borderRadius: 10,
+      padding: '10px 20px', cursor: disabled ? 'not-allowed' : 'pointer',
+      fontSize: 14, fontWeight: 700, opacity: disabled ? 0.5 : 1,
+      transition: 'opacity 0.2s', ...style
+    }
+  }, children);
+}
+
+function Card({children, style={}}) {
+  return React.createElement('div', {
+    style: { background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, padding: 24, ...style }
+  }, children);
+}
+
+function Inp({value, onChange, placeholder, multi=false, style={}, onKeyDown}) {
+  const s = {
+    background: '#090918', border: `1px solid ${C.border}`, borderRadius: 10,
+    padding: '10px 14px', color: C.text, fontSize: 14, width: '100%',
+    outline: 'none', resize: multi ? 'vertical' : 'none', ...style
+  };
+  return multi
+    ? React.createElement('textarea', { rows: 5, value, onChange: e => onChange(e.target.value), placeholder, style: s })
+    : React.createElement('input', { value, onChange: e => onChange(e.target.value), placeholder, style: s, onKeyDown });
+}
+
+function Sel({value, onChange, options, style={}}) {
+  return React.createElement('select', {
+    value, onChange: e => onChange(e.target.value),
+    style: { background: '#090918', border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 14px', color: C.text, fontSize: 14, outline: 'none', cursor: 'pointer', ...style }
+  }, options.map(o => React.createElement('option', { key: o.value||o, value: o.value||o }, o.label||o)));
+}
+
+// DASHBOARD
+function Dashboard({notes, flashcards, quizScores, exams, streak}) {
+  const stats = [
+    {label:'Notes', value:notes.length, icon:'📝', color:C.accent},
+    {label:'Flashcards', value:flashcards.length, icon:'🃏', color:C.cyan},
+    {label:'Quizzes', value:quizScores.length, icon:'✅', color:C.green},
+    {label:'Day Streak', value:streak, icon:'🔥', color:C.amber},
+  ];
+  return React.createElement('div', null,
+    React.createElement('h1', {style:{fontSize:28,fontWeight:800,marginBottom:6}}, 'Welcome to StudyI 👋'),
+    React.createElement('p', {style:{color:C.soft,marginBottom:28,fontSize:14}}, 'Free study companion for IGCSE · CAIE · AQA · Edexcel'),
+    React.createElement('div', {style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:14,marginBottom:24}},
+      stats.map(s => React.createElement(Card, {key:s.label, style:{textAlign:'center',padding:20}},
+        React.createElement('div', {style:{fontSize:28,marginBottom:8}}, s.icon),
+        React.createElement('div', {style:{fontSize:30,fontWeight:800,color:s.color}}, s.value),
+        React.createElement('div', {style:{color:C.soft,fontSize:12}}, s.label)
+      ))
+    ),
+    React.createElement('div', {style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:14}},
+      React.createElement(Card, null,
+        React.createElement('h3', {style:{marginBottom:14,fontWeight:700}}, '📅 Upcoming Exams'),
+        exams.length === 0
+          ? React.createElement('p', {style:{color:C.muted,fontSize:13}}, 'No exams added yet')
+          : exams.slice(0,3).map(e => {
+              const days = Math.ceil((new Date(e.date) - new Date()) / 86400000);
+              return React.createElement('div', {key:e.id, style:{display:'flex',justifyContent:'space-between',marginBottom:10,padding:'10px 14px',background:C.panel,borderRadius:10,fontSize:14}},
+                React.createElement('span', null, e.subject + ' — ' + e.name),
+                React.createElement('span', {style:{color:days<7?C.red:C.green,fontWeight:700}}, days + 'd')
+              );
+            })
+      ),
+      React.createElement(Card, null,
+        React.createElement('h3', {style:{marginBottom:14,fontWeight:700}}, '📈 Recent Scores'),
+        quizScores.length === 0
+          ? React.createElement('p', {style:{color:C.muted,fontSize:13}}, 'No quizzes taken yet')
+          : quizScores.slice().reverse().slice(0,4).map((s,i) =>
+              React.createElement('div', {key:i, style:{display:'flex',justifyContent:'space-between',marginBottom:10,padding:'10px 14px',background:C.panel,borderRadius:10,fontSize:14}},
+                React.createElement('span', null, s.topic),
+                React.createElement('span', {style:{color:s.score>=70?C.green:C.amber,fontWeight:700}}, s.score+'%')
+              )
+            )
+      )
+    )
+  );
+}
+
+// AI TUTOR
+function AITutor() {
+  const [msgs, setMsgs] = useState([]);
+  const [inp, setInp] = useState('');
+  const [loading, setLoading] = useState(false);
+  const bot = useRef(null);
+  useEffect(() => { bot.current?.scrollIntoView({behavior:'smooth'}); }, [msgs]);
+
+  const send = async () => {
+    if (!inp.trim() || loading) return;
+    const um = {role:'user', content:inp};
+    setMsgs(p => [...p, um]); setInp(''); setLoading(true);
+    try {
+      const r = await callAI([...msgs, um], 'You are StudyI AI Tutor, a friendly and knowledgeable study assistant for IGCSE, CAIE, AQA and Edexcel students. Explain things clearly with examples. Be encouraging and supportive. Keep responses concise but thorough.');
+      setMsgs(p => [...p, {role:'assistant', content:r}]);
+    } catch { setMsgs(p => [...p, {role:'assistant', content:'⚠️ Could not connect. Try again.'}]); }
+    setLoading(false);
+  };
+
+  return React.createElement('div', {style:{display:'flex',flexDirection:'column',height:'calc(100vh - 100px)'}},
+    React.createElement('h1', {style:{fontSize:22,fontWeight:800,marginBottom:4}}, '🤖 AI Tutor'),
+    React.createElement('p', {style:{color:C.soft,marginBottom:14,fontSize:13}}, 'Ask anything about your subjects — powered by Claude AI'),
+    React.createElement(Card, {style:{flex:1,overflowY:'auto',marginBottom:14,display:'flex',flexDirection:'column',gap:12}},
+      msgs.length === 0 && React.createElement('div', {style:{textAlign:'center',color:C.muted,marginTop:60}},
+        React.createElement('div', {style:{fontSize:44,marginBottom:12}}, '🎓'),
+        React.createElement('p', {style:{fontSize:14,marginBottom:8}}, 'Ask me anything about your subjects!'),
+        React.createElement('p', {style:{fontSize:13,color:C.muted}}, '"Explain photosynthesis" · "Help with quadratic equations" · "What is osmosis?"')
+      ),
+      msgs.map((m,i) => React.createElement('div', {key:i, style:{alignSelf:m.role==='user'?'flex-end':'flex-start',maxWidth:'82%',background:m.role==='user'?C.accent:C.panel,borderRadius:16,padding:'12px 16px',lineHeight:1.65,fontSize:14,whiteSpace:'pre-wrap'}}, m.content)),
+      loading && React.createElement('div', {style:{alignSelf:'flex-start',background:C.panel,borderRadius:16,padding:'12px 16px',color:C.muted,fontSize:14}}, 'Thinking...'),
+      React.createElement('div', {ref:bot})
+    ),
+    React.createElement('div', {style:{display:'flex',gap:10}},
+      React.createElement(Inp, {value:inp, onChange:setInp, placeholder:'Ask your question... (Enter to send)', style:{flex:1}, onKeyDown:e=>{ if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();} }}),
+      React.createElement(Btn, {onClick:send, disabled:loading||!inp.trim()}, 'Send')
+    )
+  );
+}
+
+// NOTES
+function Notes({notes, setNotes}) {
+  const [title,setTitle]=useState('');
+  const [content,setContent]=useState('');
+  const [subject,setSubject]=useState('Mathematics');
+  const [sel,setSel]=useState(null);
+  const [search,setSearch]=useState('');
+  const filtered = notes.filter(n => n.title.toLowerCase().includes(search.toLowerCase()) || n.subject.toLowerCase().includes(search.toLowerCase()));
+
+  const save = () => {
+    if (!title.trim()) return;
+    if (sel) { setNotes(p => p.map(n => n.id===sel ? {...n,title,content,subject} : n)); }
+    else { setNotes(p => [...p, {id:Date.now(),title,content,subject,date:new Date().toLocaleDateString()}]); }
+    setTitle(''); setContent(''); setSel(null);
+  };
+
+  return React.createElement('div', {style:{display:'grid',gridTemplateColumns:'260px 1fr',gap:18,height:'calc(100vh - 100px)'}},
+    React.createElement('div', {style:{display:'flex',flexDirection:'column',gap:10}},
+      React.createElement(Inp, {value:search, onChange:setSearch, placeholder:'🔍 Search...'}),
+      React.createElement('div', {style:{overflowY:'auto',flex:1,display:'flex',flexDirection:'column',gap:8}},
+        filtered.map(n => React.createElement('div', {key:n.id, onClick:()=>{setSel(n.id);setTitle(n.title);setContent(n.content);setSubject(n.subject);}, style:{background:sel===n.id?C.accentG:C.card,border:`1px solid ${sel===n.id?C.accent:C.border}`,borderRadius:12,padding:'12px 14px',cursor:'pointer'}},
+          React.createElement('div', {style:{fontWeight:700,fontSize:13,marginBottom:4}}, n.title),
+          React.createElement('div', {style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},
+            React.createElement('span', {style:{fontSize:11,color:C.accent}}, n.subject),
+            React.createElement('button', {onClick:e=>{e.stopPropagation();setNotes(p=>p.filter(x=>x.id!==n.id));if(sel===n.id){setSel(null);setTitle('');setContent('');}}, style:{background:'none',border:'none',color:C.red,cursor:'pointer',fontSize:13}}, '✕')
+          )
+        )),
+        filtered.length===0 && React.createElement('p', {style:{color:C.muted,textAlign:'center',marginTop:20,fontSize:13}}, 'No notes yet')
+      ),
+      React.createElement(Btn, {onClick:()=>{setSel(null);setTitle('');setContent('');setSubject('Mathematics');}, color:C.panel, style:{border:`1px solid ${C.border}`}}, '+ New Note')
+    ),
+    React.createElement(Card, {style:{display:'flex',flexDirection:'column',gap:12}},
+      React.createElement('h2', {style:{fontWeight:800,fontSize:18}}, sel ? '✏️ Edit Note' : '📝 New Note'),
+      React.createElement(Inp, {value:title, onChange:setTitle, placeholder:'Note title...'}),
+      React.createElement(Sel, {value:subject, onChange:setSubject, options:SUBJECTS, style:{display:'block'}}),
+      React.createElement(Inp, {value:content, onChange:setContent, placeholder:'Write your notes here...', multi:true, style:{flex:1,minHeight:260}}),
+      React.createElement(Btn, {onClick:save}, sel ? 'Update Note' : 'Save Note')
+    )
+  );
+}
+
+// FLASHCARDS
+function Flashcards({flashcards, setFlashcards}) {
+  const [front,setFront]=useState('');
+  const [back,setBack]=useState('');
+  const [subject,setSubject]=useState('Mathematics');
+  const [mode,setMode]=useState('create');
+  const [idx,setIdx]=useState(0);
+  const [flipped,setFlipped]=useState(false);
+  const [aiPr,setAiPr]=useState('');
+  const [loading,setLoading]=useState(false);
+  const [filter,setFilter]=useState('All');
+  const filtered = filter==='All' ? flashcards : flashcards.filter(f=>f.subject===filter);
+
+  const add = () => {
+    if (!front.trim()||!back.trim()) return;
+    setFlashcards(p=>[...p,{id:Date.now(),front,back,subject}]);
+    setFront(''); setBack('');
+  };
+
+  const genAI = async () => {
+    if (!aiPr.trim()||loading) return; setLoading(true);
+    try {
+      const r = await callAI([{role:'user',content:`Generate 5 flashcard Q&As about "${aiPr}" for ${subject} at IGCSE/CAIE/AQA/Edexcel level. Return ONLY a JSON array, no markdown, no extra text: [{"front":"question","back":"answer"}]`}]);
+      const clean = r.replace(/```json|```/g,'').trim();
+      const cards = JSON.parse(clean);
+      setFlashcards(p=>[...p,...cards.map(c=>({id:Date.now()+Math.random(),front:c.front,back:c.back,subject}))]);
+      setAiPr('');
+    } catch { alert('Could not generate flashcards. Try again.'); }
+    setLoading(false);
+  };
+
+  if (mode==='study' && filtered.length>0) {
+    const card = filtered[idx % filtered.length];
+    return React.createElement('div', null,
+      React.createElement('div', {style:{display:'flex',gap:12,marginBottom:20,alignItems:'center'}},
+        React.createElement(Btn, {onClick:()=>{setMode('create');setFlipped(false);}, color:C.panel, style:{border:`1px solid ${C.border}`}}, '← Back'),
+        React.createElement('span', {style:{color:C.soft,fontSize:14}}, (idx%filtered.length+1)+' / '+filtered.length)
+      ),
+      React.createElement('div', {onClick:()=>setFlipped(!flipped), style:{background:flipped?C.accent:C.card,border:`1px solid ${flipped?C.accent:C.border}`,borderRadius:24,padding:'70px 40px',textAlign:'center',cursor:'pointer',minHeight:280,display:'flex',alignItems:'center',justifyContent:'center',fontSize:20,fontWeight:700,lineHeight:1.5,transition:'all 0.3s',marginBottom:20}},
+        flipped ? card.back : card.front
+      ),
+      React.createElement('p', {style:{textAlign:'center',color:C.muted,marginBottom:20,fontSize:13}}, 'Click card to flip'),
+      React.createElement('div', {style:{display:'flex',justifyContent:'center',gap:14}},
+        React.createElement(Btn, {onClick:()=>{setIdx(i=>Math.max(0,i-1));setFlipped(false);}, color:C.panel, style:{border:`1px solid ${C.border}`}}, '← Prev'),
+        React.createElement(Btn, {onClick:()=>{setIdx(i=>(i+1)%filtered.length);setFlipped(false);}}, 'Next →')
+      )
+    );
+  }
+
+  return React.createElement('div', null,
+    React.createElement('div', {style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:20}},
+      React.createElement('h1', {style:{fontSize:22,fontWeight:800}}, '🃏 Flashcards'),
+      filtered.length>0 && React.createElement(Btn, {onClick:()=>{setMode('study');setIdx(0);setFlipped(false);}, color:C.green}, 'Study '+filtered.length+' Cards')
+    ),
+    React.createElement('div', {style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:16,marginBottom:20}},
+      React.createElement(Card, null,
+        React.createElement('h3', {style:{fontWeight:700,marginBottom:14}}, '➕ Add Card'),
+        React.createElement(Sel, {value:subject, onChange:setSubject, options:SUBJECTS, style:{display:'block',marginBottom:10}}),
+        React.createElement(Inp, {value:front, onChange:setFront, placeholder:'Front (question)...', style:{marginBottom:10}}),
+        React.createElement(Inp, {value:back, onChange:setBack, placeholder:'Back (answer)...', style:{marginBottom:12}}),
+        React.createElement(Btn, {onClick:add}, 'Add Card')
+      ),
+      React.createElement(Card, null,
+        React.createElement('h3', {style:{fontWeight:700,marginBottom:14}}, '🤖 AI Generate'),
+        React.createElement(Sel, {value:subject, onChange:setSubject, options:SUBJECTS, style:{display:'block',marginBottom:10}}),
+        React.createElement(Inp, {value:aiPr, onChange:setAiPr, placeholder:'e.g. Mitosis and Meiosis...', style:{marginBottom:12}}),
+        React.createElement(Btn, {onClick:genAI, disabled:loading||!aiPr.trim()}, loading ? 'Generating...' : 'Generate 5 Cards ✨')
+      )
+    ),
+    React.createElement('div', {style:{display:'flex',gap:10,marginBottom:14}},
+      React.createElement(Sel, {value:filter, onChange:setFilter, options:['All',...SUBJECTS]})
+    ),
+    React.createElement('div', {style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:10}},
+      filtered.map(f => React.createElement(Card, {key:f.id, style:{position:'relative',padding:18}},
+        React.createElement('span', {style:{fontSize:11,color:C.accent,fontWeight:700}}, f.subject),
+        React.createElement('div', {style:{fontWeight:700,margin:'6px 0',fontSize:14}}, f.front),
+        React.createElement('div', {style:{color:C.soft,fontSize:13}}, f.back),
+        React.createElement('button', {onClick:()=>setFlashcards(p=>p.filter(x=>x.id!==f.id)), style:{position:'absolute',top:12,right:12,background:'none',border:'none',color:C.red,cursor:'pointer',fontSize:12}}, '✕')
+      )),
+      filtered.length===0 && React.createElement('p', {style:{color:C.muted,textAlign:'center',marginTop:30,fontSize:13,gridColumn:'1/-1'}}, 'No flashcards yet.')
+    )
+  );
+}
+
+// QUIZZES
+function Quizzes({quizScores, setQuizScores}) {
+  const [subject,setSubject]=useState('Mathematics');
+  const [topic,setTopic]=useState('');
+  const [quiz,setQuiz]=useState(null);
+  const [cur,setCur]=useState(0);
+  const [sel,setSel]=useState(null);
+  const [answers,setAnswers]=useState([]);
+  const [loading,setLoading]=useState(false);
+  const [done,setDone]=useState(false);
+
+  const generate = async () => {
+    if (!topic.trim()||loading) return; setLoading(true); setQuiz(null); setCur(0); setAnswers([]); setDone(false); setSel(null);
+    try {
+      const r = await callAI([{role:'user',content:`Create 5 MCQ questions about "${topic}" for ${subject} at IGCSE/CAIE/AQA/Edexcel level. Return ONLY a JSON array: [{"question":"...","options":["A","B","C","D"],"correct":0,"explanation":"..."}] where correct is 0-indexed. No markdown.`}]);
+      const clean = r.replace(/```json|```/g,'').trim();
+      setQuiz(JSON.parse(clean));
+    } catch { alert('Could not generate quiz. Try again.'); }
+    setLoading(false);
+  };
+
+  const answer = i => {
+    if (sel!==null) return;
+    setSel(i); setAnswers(p=>[...p, i===quiz[cur].correct]);
+  };
+
+  const next = () => {
+    if (cur+1>=quiz.length) {
+      const score = Math.round(answers.filter(Boolean).length/quiz.length*100);
+      setQuizScores(p=>[...p,{subject,topic,score}]); setDone(true);
+    } else { setCur(c=>c+1); setSel(null); }
+  };
+
+  if (done) {
+    const score = Math.round(answers.filter(Boolean).length/quiz.length*100);
+    return React.createElement('div', {style:{textAlign:'center',paddingTop:50}},
+      React.createElement('div', {style:{fontSize:60,marginBottom:14}}, score>=80?'🎉':score>=50?'👍':'📚'),
+      React.createElement('h2', {style:{fontSize:30,fontWeight:800,marginBottom:8}}, 'You scored '+score+'%'),
+      React.createElement('p', {style:{color:C.soft,marginBottom:28}}, answers.filter(Boolean).length+' / '+quiz.length+' correct'),
+      React.createElement(Btn, {onClick:()=>{setQuiz(null);setCur(0);setAnswers([]);setDone(false);setSel(null);setTopic('');}}, 'Try Another Quiz')
+    );
+  }
+
+  if (quiz) {
+    const q = quiz[cur];
+    return React.createElement('div', null,
+      React.createElement('div', {style:{display:'flex',justifyContent:'space-between',marginBottom:20,fontSize:13}},
+        React.createElement('span', {style:{color:C.soft}}, 'Question '+(cur+1)+' of '+quiz.length),
+        React.createElement('span', {style:{color:C.accent,fontWeight:700}}, subject+' — '+topic)
+      ),
+      React.createElement(Card, {style:{marginBottom:16}}, React.createElement('p', {style:{fontSize:17,fontWeight:700,lineHeight:1.55}}, q.question)),
+      React.createElement('div', {style:{display:'flex',flexDirection:'column',gap:10,marginBottom:16}},
+        q.options.map((opt,i) => {
+          let bg=C.card,bdr=C.border;
+          if(sel!==null){if(i===q.correct){bg='rgba(16,185,129,0.15)';bdr=C.green;}else if(i===sel){bg='rgba(244,63,94,0.15)';bdr=C.red;}}
+          return React.createElement('div',{key:i,onClick:()=>answer(i),style:{background:bg,border:`1px solid ${bdr}`,borderRadius:12,padding:'13px 18px',cursor:sel!==null?'default':'pointer',transition:'all 0.2s',fontWeight:500,fontSize:14}}, opt);
+        })
+      ),
+      sel!==null && React.createElement(Card, {style:{marginBottom:14,background:'rgba(99,102,241,0.08)',borderColor:C.accent}},
+        React.createElement('p', {style:{fontSize:13,color:C.soft,lineHeight:1.6}},
+          React.createElement('strong', {style:{color:C.accentL}}, 'Explanation: '), q.explanation)
+      ),
+      sel!==null && React.createElement(Btn, {onClick:next}, cur+1>=quiz.length ? 'See Results →' : 'Next Question →')
+    );
+  }
+
+  return React.createElement('div', null,
+    React.createElement('h1', {style:{fontSize:22,fontWeight:800,marginBottom:6}}, '❓ AI Quizzes'),
+    React.createElement('p', {style:{color:C.soft,marginBottom:22,fontSize:13}}, 'Generate quizzes on any topic instantly'),
+    React.createElement(Card, {style:{maxWidth:480,marginBottom:28}},
+      React.createElement(Sel, {value:subject, onChange:setSubject, options:SUBJECTS, style:{display:'block',marginBottom:10}}),
+      React.createElement(Inp, {value:topic, onChange:setTopic, placeholder:"e.g. Newton's Laws of Motion...", style:{marginBottom:14}}),
+      React.createElement(Btn, {onClick:generate, disabled:loading||!topic.trim()}, loading?'Generating Quiz...':'Generate Quiz ✨')
+    ),
+    quizScores.length>0 && React.createElement('div', null,
+      React.createElement('h3', {style:{fontWeight:700,marginBottom:14}}, '📜 Quiz History'),
+      React.createElement('div', {style:{display:'flex',flexDirection:'column',gap:8}},
+        quizScores.slice().reverse().slice(0,5).map((s,i) =>
+          React.createElement(Card, {key:i, style:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'14px 20px'}},
+            React.createElement('div', null,
+              React.createElement('span', {style:{fontWeight:700,fontSize:14}}, s.topic),
+              React.createElement('span', {style:{color:C.soft,fontSize:12,marginLeft:8}}, s.subject)
+            ),
+            React.createElement('span', {style:{color:s.score>=70?C.green:C.amber,fontWeight:800,fontSize:20}}, s.score+'%')
+          )
+        )
+      )
+    )
+  );
+}
+
+// PDF SUMMARISER
+function PDFSummariser() {
+  const [summary,setSummary]=useState('');
+  const [loading,setLoading]=useState(false);
+  const [fname,setFname]=useState('');
+  const fileRef = useRef(null);
+
+  const handleFile = async e => {
+    const file = e.target.files[0];
+    if (!file || file.type !== 'application/pdf') return alert('Please upload a PDF');
+    setFname(file.name); setLoading(true); setSummary('');
+    try {
+      const b64 = await new Promise((res,rej) => {
+        const r = new FileReader();
+        r.onload = () => res(r.result.split(',')[1]);
+        r.onerror = () => rej();
+        r.readAsDataURL(file);
+      });
+      const text = await callAI(
+        [{role:'user',content:'Summarise this document clearly for a student. Cover: main topics, key points, important concepts. Use clear sections with emoji headers.'}],
+        'You are a helpful study assistant.',
+        b64, 'application/pdf'
+      );
+      setSummary(text);
+    } catch { setSummary('⚠️ Error — could not summarise. Try again.'); }
+    setLoading(false);
+  };
+
+  return React.createElement('div', null,
+    React.createElement('h1', {style:{fontSize:22,fontWeight:800,marginBottom:6}}, '📄 PDF Summariser'),
+    React.createElement('p', {style:{color:C.soft,marginBottom:22,fontSize:13}}, 'Upload any PDF and get an instant AI summary'),
+    React.createElement(Card, {style:{textAlign:'center',padding:40,cursor:'pointer',marginBottom:20,borderStyle:'dashed'}, onClick:()=>fileRef.current?.click()},
+      React.createElement('input', {ref:fileRef, type:'file', accept:'.pdf', onChange:handleFile, style:{display:'none'}}),
+      React.createElement('div', {style:{fontSize:44,marginBottom:10}}, '📁'),
+      React.createElement('p', {style:{fontWeight:700,marginBottom:4,fontSize:15}}, fname || 'Click to upload PDF'),
+      React.createElement('p', {style:{color:C.muted,fontSize:12}}, 'Textbooks, notes, past papers — anything works')
+    ),
+    loading && React.createElement(Card, {style:{textAlign:'center',padding:40}},
+      React.createElement('p', {style:{color:C.soft}}, '🔍 Reading and summarising your PDF...')
+    ),
+    summary && React.createElement(Card, null,
+      React.createElement('h3', {style:{fontWeight:700,marginBottom:14}}, '📋 Summary'),
+      React.createElement('div', {style:{lineHeight:1.8,color:C.soft,whiteSpace:'pre-wrap',fontSize:14}}, summary)
+    )
+  );
+}
+
+// TIMER
+function StudyTimer() {
+  const [hrs,setHrs]=useState(0);
+  const [mins,setMins]=useState(25);
+  const [brk,setBrk]=useState(5);
+  const [left,setLeft]=useState(null);
+  const [running,setRunning]=useState(false);
+  const [isBreak,setIsBreak]=useState(false);
+  const [sessions,setSessions]=useState(0);
+  const ivRef = useRef(null);
+  const total = (hrs*3600)+(mins*60);
+
+  useEffect(() => {
+    if (running && left > 0) { ivRef.current = setInterval(()=>setLeft(t=>t-1), 1000); }
+    else if (left===0 && running) {
+      clearInterval(ivRef.current);
+      if (!isBreak) { setSessions(s=>s+1); setIsBreak(true); setLeft(brk*60); }
+      else { setIsBreak(false); setLeft(total); }
+    }
+    return () => clearInterval(ivRef.current);
+  }, [running, left]);
+
+  const start = () => { if (!running) { if(left===null) setLeft(total); setRunning(true); } else { clearInterval(ivRef.current); setRunning(false); } };
+  const reset = () => { clearInterval(ivRef.current); setRunning(false); setLeft(null); setIsBreak(false); };
+
+  const disp = left!==null ? left : total;
+  const h = Math.floor(disp/3600), m = Math.floor((disp%3600)/60), s = disp%60;
+  const prog = left!==null ? left/(isBreak?brk*60:total)*100 : 100;
+  const circumf = 2*Math.PI*96;
+
+  return React.createElement('div', {style:{maxWidth:460,margin:'0 auto',textAlign:'center'}},
+    React.createElement('h1', {style:{fontSize:22,fontWeight:800,marginBottom:6}}, '⏱️ Study Timer'),
+    React.createElement('p', {style:{color:C.soft,marginBottom:28,fontSize:13}}, 'Adjustable from 1 minute up to 3 hours'),
+    React.createElement('div', {style:{position:'relative',width:240,height:240,margin:'0 auto 28px'}},
+      React.createElement('svg', {width:240,height:240,style:{transform:'rotate(-90deg)'}},
+        React.createElement('circle', {cx:120,cy:120,r:96,fill:'none',stroke:C.border,strokeWidth:10}),
+        React.createElement('circle', {cx:120,cy:120,r:96,fill:'none',stroke:isBreak?C.green:C.accent,strokeWidth:10,strokeDasharray:circumf,strokeDashoffset:circumf*(1-prog/100),strokeLinecap:'round',style:{transition:'stroke-dashoffset 1s linear'}})
+      ),
+      React.createElement('div', {style:{position:'absolute',top:'50%',left:'50%',transform:'translate(-50%,-50%)'}},
+        React.createElement('div', {style:{fontSize:38,fontWeight:800,fontVariantNumeric:'tabular-nums',letterSpacing:-1}},
+          (h>0 ? h+':' : '') + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0')
+        ),
+        React.createElement('div', {style:{color:isBreak?C.green:C.accent,fontWeight:700,fontSize:13,marginTop:4}}, isBreak?'☕ Break Time':'📚 Study Time')
+      )
+    ),
+    !running && left===null && React.createElement('div', {style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:12,marginBottom:24}},
+      React.createElement('div', null,
+        React.createElement('label', {style:{fontSize:11,color:C.soft,display:'block',marginBottom:6}}, 'Hours (0–3)'),
+        React.createElement('input', {type:'number',min:0,max:3,value:hrs,onChange:e=>setHrs(Math.min(3,Math.max(0,parseInt(e.target.value)||0))),style:{width:'100%',background:C.card,border:`1px solid ${C.border}`,borderRadius:10,padding:'10px',color:C.text,fontSize:20,textAlign:'center',outline:'none'}})
+      ),
+      React.createElement('div', null,
+        React.createElement('label', {style:{fontSize:11,color:C.soft,display:'block',marginBottom:6}}, 'Minutes (0–59)'),
+        React.createElement('input', {type:'number',min:0,max:59,value:mins,onChange:e=>setMins(Math.min(59,Math.max(0,parseInt(e.target.value)||0))),style:{width:'100%',background:C.card,border:`1px solid ${C.border}`,borderRadius:10,padding:'10px',color:C.text,fontSize:20,textAlign:'center',outline:'none'}})
+      ),
+      React.createElement('div', null,
+        React.createElement('label', {style:{fontSize:11,color:C.soft,display:'block',marginBottom:6}}, 'Break (mins)'),
+        React.createElement('input', {type:'number',min:1,max:60,value:brk,onChange:e=>setBrk(Math.min(60,Math.max(1,parseInt(e.target.value)||1))),style:{width:'100%',background:C.card,border:`1px solid ${C.border}`,borderRadius:10,padding:'10px',color:C.text,fontSize:20,textAlign:'center',outline:'none'}})
+      )
+    ),
+    React.createElement('div', {style:{display:'flex',gap:12,justifyContent:'center',marginBottom:20}},
+      React.createElement(Btn, {onClick:start, color:running?C.amber:C.accent, style:{padding:'13px 34px',fontSize:16}}, running?'⏸ Pause':'▶ Start'),
+      React.createElement(Btn, {onClick:reset, color:C.panel, style:{border:`1px solid ${C.border}`,padding:'13px 24px'}}, '↺ Reset')
+    ),
+    React.createElement('p', {style:{color:C.soft,fontSize:13}}, 'Sessions today: ', React.createElement('strong', {style:{color:C.green}}, sessions))
+  );
+}
+
+// GROUPS
+function Groups() {
+  const [groups,setGroups]=useState([]);
+  const [gname,setGname]=useState('');
+  const [code,setCode]=useState('');
+  const [sel,setSel]=useState(null);
+  const [chatInp,setChatInp]=useState('');
+  const [tab,setTab]=useState('chat');
+
+  const create = () => {
+    if (!gname.trim()) return;
+    const c = Math.random().toString(36).substring(2,8).toUpperCase();
+    const g = {id:Date.now(),name:gname,code:c,members:[{name:'You (Host)',role:'Host',nickname:NICKNAMES[Math.floor(Math.random()*10)]}],chat:[]};
+    setGroups(p=>[...p,g]); setSel(g); setGname('');
+  };
+
+  const join = () => {
+    const g = groups.find(g=>g.code===code.toUpperCase());
+    if (!g) return alert('Group not found! Make sure the code is correct.');
+    setSel(g); setCode('');
+  };
+
+  const sendChat = () => {
+    if (!chatInp.trim()||!sel) return;
+    const msg = {id:Date.now(),author:'You',text:chatInp,time:new Date().toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})};
+    const updated = {...sel, chat:[...sel.chat,msg]};
+    setGroups(p=>p.map(g=>g.id===sel.id?updated:g));
+    setSel(updated); setChatInp('');
+  };
+
+  if (sel) {
+    const g = groups.find(g=>g.id===sel.id)||sel;
+    return React.createElement('div', null,
+      React.createElement('div', {style:{display:'flex',gap:12,marginBottom:20,alignItems:'center',flexWrap:'wrap'}},
+        React.createElement(Btn, {onClick:()=>setSel(null), color:C.panel, style:{border:`1px solid ${C.border}`}}, '← Back'),
+        React.createElement('h2', {style:{fontWeight:800,fontSize:18}}, g.name),
+        React.createElement('span', {style:{background:C.accentG,border:`1px solid ${C.accent}`,borderRadius:8,padding:'4px 12px',fontSize:12,color:C.accent,fontWeight:700}}, 'Code: '+g.code)
+      ),
+      React.createElement('div', {style:{display:'flex',gap:10,marginBottom:18}},
+        ['chat','members'].map(t=>React.createElement('button',{key:t,onClick:()=>setTab(t),style:{background:tab===t?C.accent:C.card,border:`1px solid ${tab===t?C.accent:C.border}`,borderRadius:10,padding:'8px 18px',color:C.text,cursor:'pointer',fontWeight:600,fontSize:13,textTransform:'capitalize'}},t))
+      ),
+      tab==='chat' && React.createElement('div', null,
+        React.createElement(Card, {style:{height:320,overflowY:'auto',marginBottom:14,display:'flex',flexDirection:'column',gap:10}},
+          g.chat.length===0 && React.createElement('p', {style:{color:C.muted,textAlign:'center',marginTop:50,fontSize:13}}, "No messages yet. Say hi! 👋"),
+          g.chat.map(m=>React.createElement('div',{key:m.id,style:{background:C.panel,borderRadius:12,padding:'10px 14px'}},
+            React.createElement('div',{style:{display:'flex',justifyContent:'space-between',marginBottom:4}},
+              React.createElement('strong',{style:{color:C.accent,fontSize:12}},m.author),
+              React.createElement('span',{style:{color:C.muted,fontSize:11}},m.time)
+            ),
+            React.createElement('p',{style:{fontSize:14}},m.text)
+          ))
+        ),
+        React.createElement('div', {style:{display:'flex',gap:10}},
+          React.createElement(Inp, {value:chatInp, onChange:setChatInp, placeholder:'Type a message...', style:{flex:1}, onKeyDown:e=>{if(e.key==='Enter'){sendChat();}}}),
+          React.createElement(Btn, {onClick:sendChat}, 'Send')
+        )
+      ),
+      tab==='members' && React.createElement('div', {style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:12}},
+        g.members.map((m,i)=>React.createElement(Card,{key:i,style:{textAlign:'center',padding:20}},
+          React.createElement('div',{style:{fontSize:36,marginBottom:8}},'👤'),
+          React.createElement('div',{style:{fontWeight:700,fontSize:14}},m.name),
+          React.createElement('div',{style:{color:C.accent,fontSize:12,marginBottom:6}},m.nickname),
+          React.createElement('div',{style:{background:C.panel,borderRadius:8,padding:'3px 10px',fontSize:11,color:C.soft,display:'inline-block'}},m.role)
+        ))
+      )
+    );
+  }
+
+  return React.createElement('div', null,
+    React.createElement('h1', {style:{fontSize:22,fontWeight:800,marginBottom:6}}, '👥 Study Groups'),
+    React.createElement('p', {style:{color:C.soft,marginBottom:22,fontSize:13}}, 'Create or join a group with friends'),
+    React.createElement('div', {style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:16,marginBottom:24}},
+      React.createElement(Card, null,
+        React.createElement('h3', {style:{fontWeight:700,marginBottom:14}}, '➕ Create Group'),
+        React.createElement(Inp, {value:gname, onChange:setGname, placeholder:'Group name...', style:{marginBottom:12}}),
+        React.createElement(Btn, {onClick:create}, 'Create Group')
+      ),
+      React.createElement(Card, null,
+        React.createElement('h3', {style:{fontWeight:700,marginBottom:14}}, '🔑 Join Group'),
+        React.createElement(Inp, {value:code, onChange:setCode, placeholder:'Enter group code...', style:{marginBottom:12}}),
+        React.createElement(Btn, {onClick:join, color:C.green}, 'Join Group')
+      )
+    ),
+    groups.length>0 && React.createElement('div', null,
+      React.createElement('h3', {style:{fontWeight:700,marginBottom:14}}, 'Your Groups'),
+      React.createElement('div', {style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:12}},
+        groups.map(g=>React.createElement(Card,{key:g.id,style:{cursor:'pointer'},onClick:()=>setSel(g)},
+          React.createElement('div',{style:{fontSize:30,marginBottom:8}},'👥'),
+          React.createElement('div',{style:{fontWeight:700,marginBottom:4,fontSize:15}},g.name),
+          React.createElement('div',{style:{color:C.accent,fontSize:13,fontWeight:700}},'Code: '+g.code),
+          React.createElement('div',{style:{color:C.soft,fontSize:12,marginTop:4}},g.members.length+' member(s)')
+        ))
+      )
+    ),
+    groups.length===0 && React.createElement('p', {style:{color:C.muted,fontSize:13,textAlign:'center',marginTop:30}}, 'No groups yet. Create one above!')
+  );
+}
+
+// EXAM COUNTDOWN
+function ExamCountdown({exams, setExams}) {
+  const [name,setName]=useState('');
+  const [subject,setSubject]=useState('Mathematics');
+  const [date,setDate]=useState('');
+  const add = () => { if(!name.trim()||!date) return; setExams(p=>[...p,{id:Date.now(),name,subject,date}]); setName(''); setDate(''); };
+  const sorted = [...exams].sort((a,b)=>new Date(a.date)-new Date(b.date));
+
+  return React.createElement('div', null,
+    React.createElement('h1', {style:{fontSize:22,fontWeight:800,marginBottom:6}}, '📅 Exam Countdown'),
+    React.createElement('p', {style:{color:C.soft,marginBottom:22,fontSize:13}}, 'Track your upcoming exams'),
+    React.createElement(Card, {style:{maxWidth:460,marginBottom:24}},
+      React.createElement('h3', {style:{fontWeight:700,marginBottom:14}}, '➕ Add Exam'),
+      React.createElement(Inp, {value:name, onChange:setName, placeholder:'e.g. IGCSE Physics Paper 2...', style:{marginBottom:10}}),
+      React.createElement(Sel, {value:subject, onChange:setSubject, options:SUBJECTS, style:{display:'block',marginBottom:10}}),
+      React.createElement('input', {type:'date',value:date,onChange:e=>setDate(e.target.value),style:{background:'#090918',border:`1px solid ${C.border}`,borderRadius:10,padding:'10px 14px',color:C.text,fontSize:14,width:'100%',outline:'none',marginBottom:14}}),
+      React.createElement(Btn, {onClick:add}, 'Add Exam')
+    ),
+    React.createElement('div', {style:{display:'flex',flexDirection:'column',gap:10}},
+      sorted.map(e => {
+        const days = Math.ceil((new Date(e.date)-new Date())/86400000);
+        const urgent = days<=7&&days>=0, passed = days<0;
+        return React.createElement(Card, {key:e.id, style:{display:'flex',justifyContent:'space-between',alignItems:'center',borderColor:urgent?C.amber:C.border}},
+          React.createElement('div', null,
+            React.createElement('div', {style:{fontWeight:700,fontSize:15}}, e.name),
+            React.createElement('div', {style:{color:C.accent,fontSize:12,marginTop:3}}, e.subject+' · '+new Date(e.date).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}))
+          ),
+          React.createElement('div', {style:{display:'flex',alignItems:'center',gap:14}},
+            React.createElement('div', {style:{textAlign:'right'}},
+              React.createElement('div', {style:{fontSize:26,fontWeight:800,color:passed?C.muted:urgent?C.amber:C.green}}, passed?'Done':days+'d'),
+              !passed && React.createElement('div', {style:{fontSize:11,color:C.muted}}, 'remaining')
+            ),
+            React.createElement('button', {onClick:()=>setExams(p=>p.filter(x=>x.id!==e.id)), style:{background:'none',border:'none',color:C.red,cursor:'pointer',fontSize:16}}, '🗑️')
+          )
+        );
+      }),
+      exams.length===0 && React.createElement('p', {style:{color:C.muted,textAlign:'center',marginTop:30,fontSize:13}}, 'No exams added yet')
+    )
+  );
+}
+
+// PROGRESS
+function Progress({notes, flashcards, quizScores}) {
+  const avg = quizScores.length ? Math.round(quizScores.reduce((a,b)=>a+b.score,0)/quizScores.length) : 0;
+  return React.createElement('div', null,
+    React.createElement('h1', {style:{fontSize:22,fontWeight:800,marginBottom:22}}, '📊 Your Progress'),
+    React.createElement('div', {style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:14,marginBottom:24}},
+      [{label:'Notes',value:notes.length,icon:'📝',color:C.accent},{label:'Flashcards',value:flashcards.length,icon:'🃏',color:C.cyan},{label:'Quizzes',value:quizScores.length,icon:'❓',color:C.green},{label:'Avg Score',value:avg+'%',icon:'🎯',color:C.amber}]
+      .map(s=>React.createElement(Card,{key:s.label,style:{textAlign:'center',padding:20}},
+        React.createElement('div',{style:{fontSize:28,marginBottom:8}},s.icon),
+        React.createElement('div',{style:{fontSize:28,fontWeight:800,color:s.color}},s.value),
+        React.createElement('div',{style:{color:C.soft,fontSize:12}},s.label)
+      ))
+    ),
+    quizScores.length>0 && React.createElement(Card, null,
+      React.createElement('h3', {style:{fontWeight:700,marginBottom:16}}, '📈 Quiz Score History'),
+      React.createElement('div', {style:{display:'flex',flexDirection:'column',gap:12}},
+        quizScores.slice().reverse().map((s,i)=>React.createElement('div',{key:i,style:{display:'flex',gap:14,alignItems:'center'}},
+          React.createElement('div',{style:{flex:1}},
+            React.createElement('div',{style:{fontSize:13,marginBottom:5}},s.topic,' ',React.createElement('span',{style:{color:C.muted}},'('+s.subject+')')),
+            React.createElement('div',{style:{background:C.border,borderRadius:100,height:7,overflow:'hidden'}},
+              React.createElement('div',{style:{width:s.score+'%',height:'100%',background:s.score>=70?C.green:C.amber,borderRadius:100}})
+            )
+          ),
+          React.createElement('span',{style:{fontWeight:800,color:s.score>=70?C.green:C.amber,minWidth:46,textAlign:'right'}},s.score+'%')
+        ))
+      )
+    ),
+    quizScores.length===0 && React.createElement('p', {style:{color:C.muted,fontSize:13}}, 'Take some quizzes to see your progress here!')
+  );
+}
+
+// MAIN APP
+function App() {
+  const [page,setPage]=useState('dashboard');
+  const [notes,setNotes]=useState([]);
+  const [flashcards,setFlashcards]=useState([]);
+  const [quizScores,setQuizScores]=useState([]);
+  const [exams,setExams]=useState([]);
+
+  const pages = {
+    dashboard: React.createElement(Dashboard,{notes,flashcards,quizScores,exams,streak:1}),
+    tutor: React.createElement(AITutor),
+    notes: React.createElement(Notes,{notes,setNotes}),
+    flashcards: React.createElement(Flashcards,{flashcards,setFlashcards}),
+    quizzes: React.createElement(Quizzes,{quizScores,setQuizScores}),
+    pdf: React.createElement(PDFSummariser),
+    timer: React.createElement(StudyTimer),
+    groups: React.createElement(Groups),
+    countdown: React.createElement(ExamCountdown,{exams,setExams}),
+    progress: React.createElement(Progress,{notes,flashcards,quizScores}),
+  };
+
+  return React.createElement('div', {style:{display:'flex',height:'100vh',background:C.bg,overflow:'hidden'}},
+    // Sidebar
+    React.createElement('div', {style:{width:224,background:C.panel,borderRight:`1px solid ${C.border}`,display:'flex',flexDirection:'column',flexShrink:0}},
+      React.createElement('div', {style:{padding:'20px 18px 18px',borderBottom:`1px solid ${C.border}`}},
+        React.createElement('div', {style:{fontWeight:800,fontSize:22,background:`linear-gradient(135deg,${C.accent},${C.cyan})`,WebkitBackgroundClip:'text',WebkitTextFillColor:'transparent'}}, 'StudyI'),
+        React.createElement('div', {style:{fontSize:10,color:C.muted,marginTop:2,letterSpacing:1}}, 'STUDY SMARTER · FREE')
+      ),
+      React.createElement('nav', {style:{flex:1,padding:'14px 10px',overflowY:'auto'}},
+        NAV.map(n=>React.createElement('button',{key:n.id,onClick:()=>setPage(n.id),style:{display:'flex',alignItems:'center',gap:10,width:'100%',padding:'9px 10px',borderRadius:10,border:'none',background:page===n.id?C.accentG:'transparent',color:page===n.id?C.accentL:C.soft,cursor:'pointer',fontSize:13,fontWeight:page===n.id?700:500,marginBottom:2,transition:'all 0.15s',textAlign:'left'}},
+          React.createElement('span',{style:{fontSize:15}},n.icon), n.label
+        ))
+      ),
+      React.createElement('div', {style:{padding:'14px 18px',borderTop:`1px solid ${C.border}`}},
+        React.createElement('div', {style:{fontSize:11,color:C.muted}}, 'StudyI (SI)'),
+        React.createElement('div', {style:{fontWeight:700,fontSize:13,marginTop:2,color:C.soft}}, 'IGCSE · CAIE · AQA · Edexcel')
+      )
+    ),
+    // Main
+    React.createElement('main', {style:{flex:1,overflowY:'auto',padding:28}}, pages[page])
+  );
+}
+
+ReactDOM.render(React.createElement(App), document.getElementById('root'));
+</script>
+</body>
+</html>
